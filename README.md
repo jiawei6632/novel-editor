@@ -45,6 +45,14 @@ The Node packaging command on Windows prints a fresh isolated directory with a p
 
 Android delivery builds are signed using a development key and intended for direct personal testing. Use a dedicated signing key for store distribution. The test builds used an isolated Gradle workspace with Android compile SDK 36 for library modules. The web build has a smaller static Chinese font and a selected-chapter highlight fix added after the Android builds.
 
+## Deploy from GitHub
+
+Link the Netlify site to the GitHub repository and select `main` as the production branch. In the site's production environment, set `NOVEL_PROJECT_REF` and `NOVEL_PUBLISHABLE_KEY` to the Supabase project reference and its public client key. Keep administrative credentials out of this build. The app embeds both client settings in the browser bundle.
+
+On a production push, [netlify.toml](netlify.toml) runs [the build script](tool/netlify-build.sh) in a fresh checkout. It verifies the Flutter SDK revision, installs locked dependencies, runs tests and publishes only `build/netlify/public`. A failed build leaves the previous release online. Compare the deployed `/revision.txt` with `git rev-parse HEAD` to verify the release. Database migrations are separate and require review.
+
+To load an update on an installed web app, wait for sync, close all open editor windows and tabs, then reopen online. See the [phone installation guide](docs/guide.md).
+
 ## Limitations
 
 Cloud access depends on the provider and free-tier quotas. The app stores full chapter versions, so history grows with editing. Browser caches can be evicted. Exports contain private text, retain them securely. JSON import adds current content as new books and does not reconstruct prior version chains. The browser download of pending.json is explicit. The older LAN app uses its own local queue.

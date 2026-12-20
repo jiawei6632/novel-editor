@@ -1,0 +1,13 @@
+[build]
+  command = "bash tool/netlify-build.sh"
+  publish = "build/netlify/public"
+
+[build.environment]
+  NODE_VERSION = "22"
+  FLUTTER_SUPPRESS_ANALYTICS = "true"
+
+[context.deploy-preview]
+  ignore = "exit 0"
+
+[context.branch-deploy]
+  ignore = "exit 0"
