@@ -1,0 +1,38 @@
+name: novel_editor
+description: "小说编辑器 · Offline-first Chinese fiction editor"
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.12.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  supabase_flutter: 2.16.0
+  file_picker: ^10.3.10
+  path_provider: ^2.1.5
+  sembast: ^3.8.5
+  sembast_web: ^2.4.2
+  uuid: ^4.5.3
+  flutter_svg: ^2.2.3
+  shared_preferences: ^2.5.5
+  flutter_localizations:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/sample.json
+    - assets/mist.svg
+    - assets/OFL.txt
+  fonts:
+    - family: Noto
+      fonts:
+        - asset: assets/noto.ttf
