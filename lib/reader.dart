@@ -17,18 +17,18 @@ class _ModeMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final compact = MediaQuery.sizeOf(context).width < 384;
+    final compact = MediaQuery.sizeOf(context).width < 480;
     return PopupMenuButton<_ReadingMode>(
-      tooltip: '阅读方式',
+      tooltip: tr('阅读方式'),
       position: PopupMenuPosition.under,
       color: Colors.white,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       onSelected: onChanged,
       itemBuilder: (_) => [
-        const PopupMenuItem<_ReadingMode>(
+        PopupMenuItem<_ReadingMode>(
           enabled: false,
           height: 34,
-          child: Text('阅读方式', style: small),
+          child: Text(tr('阅读方式'), style: small),
         ),
         for (final option in _ReadingMode.values)
           PopupMenuItem<_ReadingMode>(
@@ -38,7 +38,7 @@ class _ModeMenu extends StatelessWidget {
                 Icon(option.icon, size: 22, color: green),
                 space,
                 Text(
-                  option.label,
+                  tr(option.label),
                   style: TextStyle(color: option == mode ? green : ink),
                 ),
                 const SizedBox(width: 22),
@@ -56,7 +56,7 @@ class _ModeMenu extends StatelessWidget {
             Icon(mode.icon, size: 22, color: green),
             const SizedBox(width: 4),
             Text(
-              compact ? '模式' : mode.label,
+              compact ? tr('模式') : tr(mode.label),
               style: const TextStyle(color: green),
             ),
             const Icon(Icons.expand_more, size: 16, color: green),
@@ -299,10 +299,10 @@ class _PagesState extends State<_Pages> {
                             : () => turn(-1),
                         child: Text(
                           first && widget.previous != null
-                              ? '‹ 上一章'
+                              ? tr('‹ 上一章')
                               : vertical
-                              ? '↑ 上一页'
-                              : '‹ 上一页',
+                              ? tr('↑ 上一页')
+                              : tr('‹ 上一页'),
                         ),
                       ),
                       Expanded(
@@ -316,10 +316,10 @@ class _PagesState extends State<_Pages> {
                             : () => turn(1),
                         child: Text(
                           last && widget.next != null
-                              ? '下一章 ›'
+                              ? tr('下一章 ›')
                               : vertical
-                              ? '下一页 ↓'
-                              : '下一页 ›',
+                              ? tr('下一页 ↓')
+                              : tr('下一页 ›'),
                         ),
                       ),
                     ],
@@ -399,12 +399,9 @@ class _ScrollingChapterState extends State<_ScrollingChapter> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              TextButton(
-                onPressed: chapter.previous,
-                child: const Text('‹ 上一章'),
-              ),
-              const Text('本章完', style: small),
-              TextButton(onPressed: chapter.next, child: const Text('下一章 ›')),
+              TextButton(onPressed: chapter.previous, child: Text(tr('‹ 上一章'))),
+              Text(tr('本章完'), style: small),
+              TextButton(onPressed: chapter.next, child: Text(tr('下一章 ›'))),
             ],
           ),
         ],

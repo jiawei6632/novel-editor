@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'dart:convert';
 import 'dart:ui' show PointerDeviceKind;
@@ -12,6 +13,7 @@ import 'library.dart';
 import 'config.dart';
 part 'workspace.dart';
 part 'reader.dart';
+part 'language.dart';
 
 const green = Color(0xff216a5e),
     mint = Color(0xffe4f1eb),
@@ -31,6 +33,12 @@ void say(String text) {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  try {
+    english.value =
+        (await SharedPreferences.getInstance()).getBool('englishUI') ?? false;
+  } catch (_) {
+    // The default interface is still usable without browser preferences.
+  }
   await Supabase.initialize(
     url: endpoint,
     publishableKey: publishable,
@@ -42,74 +50,57 @@ Future<void> main() async {
 class Editor extends StatelessWidget {
   const Editor({super.key});
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: '小说编辑器',
-    debugShowCheckedModeBanner: false,
-    scaffoldMessengerKey: messenger,
-    locale: const Locale('zh', 'CN'),
-    supportedLocales: const [Locale('zh', 'CN')],
-    localizationsDelegates: GlobalMaterialLocalizations.delegates,
-    theme: ThemeData(
-      fontFamily: 'Noto',
-      useMaterial3: true,
-      scaffoldBackgroundColor: paper,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: green,
-        primary: green,
-        surface: Colors.white,
-        onSurface: ink,
-      ),
-      dividerColor: line,
-      dialogTheme: DialogThemeData(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      ),
-      inputDecorationTheme: const InputDecorationTheme(
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.all(Radius.circular(10)),
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+    valueListenable: english,
+    builder: (_, en, _) => MaterialApp(
+      title: '小说编辑器',
+      debugShowCheckedModeBanner: false,
+      scaffoldMessengerKey: messenger,
+      locale: en ? const Locale('en') : const Locale('zh', 'CN'),
+      supportedLocales: const [Locale('zh', 'CN'), Locale('en')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      theme: ThemeData(
+        fontFamily: 'Noto',
+        useMaterial3: true,
+        scaffoldBackgroundColor: paper,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: green,
+          primary: green,
+          surface: Colors.white,
+          onSurface: ink,
         ),
-        isDense: true,
-      ),
-      filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        dividerColor: line,
+        dialogTheme: DialogThemeData(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
         ),
-      ),
-      outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(
-          side: const BorderSide(color: line),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+        inputDecorationTheme: const InputDecorationTheme(
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.all(Radius.circular(10)),
+          ),
+          isDense: true,
         ),
-      ),
-    ),
-    builder: (context, child) {
-      final size = MediaQuery.sizeOf(context);
-      if (!kIsWeb || size.width >= 760 || size.height < 480) return child!;
-      return ColoredBox(
-        color: paper,
-        child: Column(
-          children: [
-            Expanded(child: child!),
-            Container(
-              height: 60,
-              alignment: Alignment.centerLeft,
-              padding: const EdgeInsets.only(left: 18),
-              child: const Text(
-                '小说编辑器  ·  Web',
-                style: TextStyle(
-                  fontFamily: 'Noto',
-                  decoration: TextDecoration.none,
-                  fontSize: 12,
-                  color: gray,
-                ),
-              ),
+        filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(9),
             ),
-          ],
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          ),
         ),
-      );
-    },
-    home: const Gate(),
+        outlinedButtonTheme: OutlinedButtonThemeData(
+          style: OutlinedButton.styleFrom(
+            side: const BorderSide(color: line),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(9),
+            ),
+          ),
+        ),
+      ),
+      home: const Gate(),
+    ),
   );
 }
 
@@ -139,7 +130,7 @@ class _GateState extends State<Gate> {
         }
       },
       onError: (Object e) {
-        say('暂时离线，本机改动会保留');
+        say(tr('暂时离线，本机改动会保留'));
       },
     );
   }
@@ -178,21 +169,21 @@ class _GateState extends State<Gate> {
                 ? const CircularProgressIndicator()
                 : FilledButton(
                     onPressed: load,
-                    child: const Text('无法打开本机书库，请允许浏览器存储后重试'),
+                    child: Text(tr('无法打开本机书库，请允许浏览器存储后重试')),
                   ),
           ),
         )
       : Workspace(key: ValueKey(user), lib: library!, client: client);
 }
 
-Widget brand() => const Row(
+Widget brand() => Row(
   mainAxisSize: MainAxisSize.min,
   children: [
-    Icon(Icons.auto_stories_rounded, size: 29, color: green),
-    SizedBox(width: 9),
+    const Icon(Icons.auto_stories_rounded, size: 29, color: green),
+    const SizedBox(width: 9),
     Text(
-      '小说编辑器',
-      style: TextStyle(
+      tr('小说编辑器'),
+      style: const TextStyle(
         fontSize: 20,
         fontWeight: FontWeight.w700,
         color: green,

@@ -116,6 +116,26 @@ class Library extends ChangeNotifier {
     await _mode.put(db, value);
   }
 
+  // Positions use character offsets, so screen size and page direction can change.
+  final _progress = stringMapStoreFactory.store('reader');
+  Future<List<Doc>> readProgress() async => [
+    for (final row in await _progress.find(db)) row.value,
+  ];
+
+  Future<void> rememberPosition(String book, String chapter, int offset) async {
+    await db.transaction((tx) async {
+      await _progress.record('offset:$chapter').put(tx, {
+        'chapter': chapter,
+        'offset': offset,
+      });
+      await _progress.record('book:$book').put(tx, {
+        'book': book,
+        'chapter': chapter,
+      });
+      await _progress.record('last').put(tx, {'last': book});
+    });
+  }
+
   // Older builds fetched the newest 20 events first. The largest cached
   // sequence is therefore not proof that we have all earlier pages.
   final _checkpoint = StoreRef<String, int>('sync').record('ascending-feed-v1');

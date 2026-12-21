@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:novel_editor/main.dart';
 import 'package:novel_editor/library.dart';
 import 'package:sembast/sembast_memory.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class MockClient extends Fake implements SupabaseClient {}
@@ -207,8 +208,30 @@ void main() {
     await settle(tester);
     await tester.drag(scroller, const Offset(0, -310));
     await settle(tester);
+    final previousY = tester
+        .widget<SingleChildScrollView>(scroller)
+        .controller!
+        .offset;
+    await tester.pumpWidget(const SizedBox.shrink());
+    await open();
+    expect(
+      tester.widget<SingleChildScrollView>(scroller).controller!.offset,
+      closeTo(previousY, 42),
+    );
     await select('上下翻页');
     expect(story.indexOf(passage()), greaterThan(story.indexOf(second)));
+    final savedPassage = passage();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(() async {
+      await lib.save(chapter(c['book'], '卷二', '另一章', '另一章正文'));
+      final work = await lib.save(create('book', {'name': '另一部作品'}));
+      await lib.save(chapter(work['id'], '卷一', '开篇', '另一部作品正文'));
+      lib = Library(lib.db);
+      await lib.load();
+    });
+    await open();
+    expect(passage(), savedPassage);
+    expect(find.text('测试书'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     tester.view.physicalSize = const Size(320, 690);
     await open();
@@ -222,6 +245,47 @@ void main() {
       Axis.horizontal,
     );
     expect(lib.history[c['id']]!.length, 2);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+  testWidgets('switch UI language on a narrow phone without changing content', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    addTearDown(() => english.value = false);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 680);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Workspace(lib: lib, client: MockClient()),
+      ),
+    );
+    await settle(tester);
+    await tester.tap(find.byTooltip('作品与章节'));
+    await settle(tester);
+    await tester.tap(find.text('EN'));
+    await settle(tester);
+    expect(find.text('Chapters'), findsOneWidget);
+    await tester.tap(find.byTooltip('Close sidebar'));
+    await settle(tester);
+    expect(find.text('Flag'), findsOneWidget);
+    expect(find.text('第一章'), findsOneWidget);
+    expect(
+      tester
+          .widget<SelectableText>(find.byType(SelectableText))
+          .textSpan!
+          .toPlainText(),
+      c['text'],
+    );
+    expect((await SharedPreferences.getInstance()).getBool('englishUI'), true);
+    await tester.tap(find.text('Review'));
+    await settle(tester);
+    expect(find.text('Open'), findsOneWidget);
+    await tester.tap(find.text('Lore'));
+    await settle(tester);
+    expect(find.text('Characters'), findsOneWidget);
+    expect(lib.history[c['id']]!.length, 1);
     await tester.pumpWidget(const SizedBox.shrink());
   });
   testWidgets('switch novels on desktop and phone, open installation guide', (
