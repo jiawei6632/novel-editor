@@ -12,7 +12,12 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
   Library get lib => widget.lib;
   List<Doc> get books => lib.list('book');
   String? bookId, chId;
-  Doc? get book => lib.heads[bookId] ?? books.lastOrNull;
+  bool booksOpen = true, chaptersOpen = true, sidebar = true;
+  final foldedVolumes = <String>{};
+  final readingOffsets = <String, int>{};
+  Doc? get book =>
+      lib.heads[bookId] ??
+      (lib.remote == null ? books.lastOrNull : books.firstOrNull);
   List<Doc> get chapters => lib.list('chapter', book?['id']);
   Doc? get ch => lib.heads[chId] ?? chapters.lastOrNull;
   List<Doc> get notes => lib.list('note', book?['id']).reversed.toList();
@@ -123,6 +128,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
   }) async {
     if (!await flush() || !mounted) return;
     if (work != null) {
+      foldedVolumes.clear();
       bookId = work['id'];
       chId = null;
     }
@@ -134,6 +140,9 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
     page = value;
     selection = null;
     if (editing) {
+      final current = ch!;
+      bookId = current['book'];
+      chId = current['id'];
       editingDoc = ch;
       body.text = ch!['text'];
       vol.text = ch!['volume'];
@@ -153,6 +162,8 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
       ? '待同步 ${lib.pending.length}'
       : lib.busy
       ? '同步中'
+      : lib.conflicts.isNotEmpty
+      ? '有冲突'
       : '已同步';
   @override
   Widget build(BuildContext context) {
@@ -185,7 +196,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
       body: SafeArea(
         child: Row(
           children: [
-            if (!mobile)
+            if (!mobile && sidebar)
               SizedBox(
                 width: MediaQuery.sizeOf(context).width < 980 ? 208 : 254,
                 child: catalog(),
@@ -203,17 +214,38 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
                           Builder(
                             builder: (ctx) => IconButton(
                               onPressed: () => Scaffold.of(ctx).openDrawer(),
+                              tooltip: '作品与章节',
                               icon: const Icon(Icons.menu),
                             ),
                           ),
                           Expanded(
-                            child: FittedBox(
-                              alignment: Alignment.centerLeft,
-                              fit: BoxFit.scaleDown,
-                              child: brand(),
+                            child: InkWell(
+                              onTap: switchBook,
+                              child: Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      book?['name'] ?? '我的作品',
+                                      overflow: TextOverflow.ellipsis,
+                                      style: strong.copyWith(color: green),
+                                    ),
+                                  ),
+                                  const Icon(
+                                    Icons.expand_more,
+                                    color: green,
+                                    size: 18,
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ] else ...[
+                          if (!sidebar)
+                            IconButton(
+                              tooltip: '打开侧栏',
+                              icon: const Icon(Icons.menu),
+                              onPressed: () => setState(() => sidebar = true),
+                            ),
                           for (int i = 0; i < 3; i++) nav(i),
                           const Spacer(),
                         ],
@@ -281,7 +313,13 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
     return InkWell(
       onTap: () => go(i),
       child: Container(
-        padding: EdgeInsets.symmetric(horizontal: mobile ? 0 : 12),
+        padding: EdgeInsets.symmetric(
+          horizontal: mobile
+              ? 0
+              : MediaQuery.sizeOf(context).width < 900
+              ? 5
+              : 12,
+        ),
         decoration: BoxDecoration(
           border: Border(
             bottom: BorderSide(
@@ -323,116 +361,260 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
       if (mobile) Navigator.pop(context);
     }
 
+    final works = books;
+    final compact = MediaQuery.sizeOf(context).height < 585;
+    Widget section(
+      String name,
+      String label,
+      bool open,
+      VoidCallback toggle,
+      IconData icon,
+      String action,
+      VoidCallback onAction,
+    ) => Row(
+      children: [
+        Expanded(
+          child: Tooltip(
+            message: '${open ? '收起' : '展开'}$name',
+            child: InkWell(
+              onTap: toggle,
+              child: SizedBox(
+                height: 46,
+                child: Row(
+                  children: [
+                    Icon(
+                      open ? Icons.expand_more : Icons.chevron_right,
+                      size: 20,
+                      color: green,
+                    ),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        label,
+                        style: strong,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        IconButton(
+          tooltip: action,
+          icon: Icon(icon, size: 20),
+          onPressed: () {
+            closeDrawer();
+            onAction();
+          },
+        ),
+      ],
+    );
+
     return Material(
       color: const Color(0xfff0f3ee),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 15),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SizedBox(
-              height: 78,
-              child: Align(alignment: Alignment.centerLeft, child: brand()),
-            ),
-            InkWell(
-              onTap: () {
-                closeDrawer();
-                switchBook();
-              },
-              child: box(
-                Row(
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(5),
-                      child: SizedBox(
-                        width: 35,
-                        height: 50,
-                        child: SvgPicture.asset(
-                          'assets/mist.svg',
-                          fit: BoxFit.cover,
-                          alignment: const Alignment(.65, 0),
-                        ),
-                      ),
+              height: compact ? 46 : 60,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: FittedBox(
+                      alignment: Alignment.centerLeft,
+                      fit: BoxFit.scaleDown,
+                      child: brand(),
                     ),
-                    space,
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            book?['name'] ?? '新建作品',
-                            style: strong,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          Text(
-                            '${chapters.length} 章 · ${chapters.fold<int>(0, (s, c) => s + int.parse(number(c['text'])))} 字',
-                            style: small,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Icon(Icons.expand_more, size: 18),
-                  ],
-                ),
-                pad: 12,
+                  ),
+                  IconButton(
+                    tooltip: '关闭侧栏',
+                    icon: Icon(mobile ? Icons.close : Icons.first_page),
+                    onPressed: mobile
+                        ? closeDrawer
+                        : () => setState(() => sidebar = false),
+                  ),
+                ],
               ),
-            ),
-            gap,
-            Row(
-              children: [
-                const Expanded(child: Text('章节目录', style: strong)),
-                IconButton(
-                  onPressed: () {
-                    closeDrawer();
-                    addChapter();
-                  },
-                  icon: const Icon(Icons.add, size: 20),
-                ),
-              ],
             ),
             Expanded(
               child: ListView(
+                padding: EdgeInsets.zero,
+                key: ValueKey(book?['id']),
                 children: [
-                  for (final v in chapters.map((x) => x['volume']).toSet()) ...[
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(6, 16, 2, 9),
-                      child: Text('⌄   $v', style: small),
+                  section(
+                    '作品列表',
+                    '我的作品 · ${works.length}',
+                    booksOpen,
+                    () => setState(() => booksOpen = !booksOpen),
+                    Icons.add,
+                    '管理作品',
+                    switchBook,
+                  ),
+                  if (booksOpen)
+                    for (final work in works) bookTile(work, closeDrawer),
+                  if (booksOpen && works.isEmpty)
+                    TextButton(
+                      onPressed: () {
+                        closeDrawer();
+                        switchBook();
+                      },
+                      child: const Text('新建作品'),
                     ),
-                    for (final c in chapters.where((x) => x['volume'] == v))
-                      ListTile(
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        selectedTileColor: const Color(0xffdcece4),
-                        selectedColor: green,
-                        selected: c['id'] == ch?['id'],
-                        dense: true,
-                        title: Text(
-                          c['title'],
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 14),
-                        ),
-                        onTap: () {
-                          closeDrawer();
-                          go(0, target: c);
-                        },
+                  if (!booksOpen && book != null)
+                    TextButton(
+                      onPressed: () => setState(() => booksOpen = true),
+                      child: Text(
+                        book!['name'],
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                  ],
+                    ),
+                  const Divider(color: line),
+                  section(
+                    '章节目录',
+                    '章节目录',
+                    chaptersOpen,
+                    () => setState(() => chaptersOpen = !chaptersOpen),
+                    Icons.add,
+                    '添加章节',
+                    addChapter,
+                  ),
+                  if (chaptersOpen)
+                    for (final v
+                        in chapters.map((x) => x['volume']).toSet()) ...[
+                      InkWell(
+                        onTap: () => setState(() {
+                          if (!foldedVolumes.add(v)) foldedVolumes.remove(v);
+                        }),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 9),
+                          child: Row(
+                            children: [
+                              Icon(
+                                foldedVolumes.contains(v)
+                                    ? Icons.chevron_right
+                                    : Icons.expand_more,
+                                size: 17,
+                                color: gray,
+                              ),
+                              Expanded(child: Text(v, style: small)),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (!foldedVolumes.contains(v))
+                        for (final c in chapters.where((x) => x['volume'] == v))
+                          ListTile(
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            selectedTileColor: const Color(0xffdcece4),
+                            selectedColor: green,
+                            selected: c['id'] == ch?['id'],
+                            dense: true,
+                            title: Text(
+                              c['title'],
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 14),
+                            ),
+                            onTap: () {
+                              closeDrawer();
+                              go(0, target: c);
+                            },
+                          ),
+                    ],
                 ],
               ),
             ),
             const Divider(color: line),
-            gap,
-            btn('新建章节', Icons.add, () {
-              closeDrawer();
-              addChapter();
-            }, primary: true),
+            if (!compact)
+              btn('新建章节', Icons.add, () {
+                closeDrawer();
+                addChapter();
+              }, primary: true),
             btn('导入文稿', Icons.file_upload_outlined, () {
               closeDrawer();
               importFiles();
             }),
-            gap,
+            btn('手机安装与同步', Icons.install_mobile_outlined, () {
+              closeDrawer();
+              installHelp();
+            }),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget bookTile(Doc work, VoidCallback closeDrawer) {
+    final selected = work['id'] == book?['id'];
+    final contents = lib.list('chapter', work['id']);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Material(
+        color: selected ? Colors.white : const Color(0xffe6eee8),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: selected ? green : line),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () {
+            if (selected) {
+              setState(() => booksOpen = false);
+              return;
+            }
+            closeDrawer();
+            go(page, work: work);
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+            child: Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: SizedBox(
+                    width: 30,
+                    height: 43,
+                    child: SvgPicture.asset(
+                      'assets/mist.svg',
+                      fit: BoxFit.cover,
+                      alignment: selected
+                          ? const Alignment(.65, 0)
+                          : Alignment.centerLeft,
+                    ),
+                  ),
+                ),
+                space,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        work['name'],
+                        style: strong.copyWith(color: selected ? green : ink),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      Text(
+                        '${contents.length} 章 · ${contents.fold<int>(0, (s, c) => s + int.parse(number(c['text'])))} 字',
+                        overflow: TextOverflow.ellipsis,
+                        style: small,
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(
+                  selected ? Icons.expand_less : Icons.chevron_right,
+                  color: selected ? green : gray,
+                  size: 17,
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -466,204 +648,247 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
   );
 
   Widget reader(Doc c, bool wide) {
-    final text = c['text'] as String;
+    final String text = c['text'];
     final i = chapters.indexOf(c);
-    final pad = mobile ? 18.0 : 38.0;
-    return ListView(
-      controller: scroll,
-      padding: EdgeInsets.fromLTRB(mobile ? 0 : 22, 12, mobile ? 0 : 22, 40),
-      children: [
-        Row(
-          children: [
-            for (final mode in [false, true])
-              TextButton(
-                style: TextButton.styleFrom(
-                  backgroundColor: editing == mode ? mint : null,
-                  minimumSize: const Size(54, 38),
-                ),
-                onPressed: () => go(0, edit: mode),
-                child: Text(mode ? '编辑' : '阅读'),
-              ),
-            const Spacer(),
-            if (!mobile && !wide && !editing)
-              btn('标错', Icons.edit_note, annotate),
-            IconButton(
-              onPressed: versions,
-              tooltip: '版本历史',
-              icon: const Icon(Icons.history, size: 21),
-            ),
-            btn('AI 助手', Icons.auto_awesome_outlined, prompt),
-          ],
-        ),
-        gap,
-        ClipRRect(
-          borderRadius: BorderRadius.circular(mobile ? 0 : 14),
-          child: ColoredBox(
-            color: Colors.white,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    final pad = mobile ? 18.0 : 30.0;
+    final style = TextStyle(
+      inherit: false,
+      textBaseline: TextBaseline.alphabetic,
+      fontFamily: 'Noto',
+      fontSize: mobile ? 18 : 19,
+      height: 1.78,
+      color: ink,
+      letterSpacing: .35,
+      fontWeight: FontWeight.normal,
+    );
+    final scaler = MediaQuery.textScalerOf(context);
+    final short = MediaQuery.sizeOf(context).height < 500;
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: mobile ? 0 : 16),
+      child: Column(
+        children: [
+          SizedBox(
+            height: 48,
+            child: Row(
               children: [
-                Stack(
-                  children: [
-                    Positioned.fill(
-                      child: SvgPicture.asset(
-                        'assets/mist.svg',
-                        fit: mobile ? BoxFit.cover : BoxFit.fill,
-                        alignment: const Alignment(.8, 0),
-                      ),
+                for (final mode in [false, true])
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      backgroundColor: editing == mode ? mint : null,
+                      minimumSize: const Size(50, 36),
                     ),
-                    Container(
-                      constraints: BoxConstraints(
-                        minWidth: double.infinity,
-                        minHeight: mobile ? 145 : 195,
-                      ),
-                      padding: EdgeInsets.fromLTRB(pad, 32, pad, 24),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            c['volume'],
-                            style: small.copyWith(
-                              color: green,
-                              letterSpacing: 2,
-                            ),
-                          ),
-                          gap,
-                          Text(
-                            c['title'],
-                            style: TextStyle(
-                              fontSize: mobile ? 22 : 28,
-                              fontWeight: FontWeight.w700,
-                              color: ink,
-                              shadows: const [
-                                Shadow(color: Colors.white, blurRadius: 6),
-                              ],
-                            ),
-                          ),
-                          gap,
-                          Text(
-                            '${number(text)} 字   ·   版本 ${c['v']}   ·   ${shortDate(c['time'])} 更新',
-                            style: small,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                    onPressed: () => go(0, edit: mode),
+                    child: Text(mode ? '编辑' : '阅读'),
+                  ),
+                const Spacer(),
+                if (!mobile && !wide && !editing)
+                  btn('标错', Icons.edit_note, annotate),
+                IconButton(
+                  onPressed: versions,
+                  tooltip: '版本历史',
+                  icon: const Icon(Icons.history, size: 21),
                 ),
-                Padding(
-                  padding: EdgeInsets.fromLTRB(pad, 10, pad, 28),
-                  child: editing
-                      ? Column(
-                          children: [
-                            for (final item in [(vol, '分卷'), (title, '章节标题')])
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 14),
-                                child: TextField(
-                                  controller: item.$1,
-                                  onChanged: changed,
-                                  decoration: InputDecoration(
-                                    labelText: item.$2,
-                                  ),
-                                ),
-                              ),
-                            TextField(
-                              controller: body,
-                              onChanged: changed,
-                              minLines: 10,
-                              maxLines: null,
-                              style: const TextStyle(fontSize: 18, height: 1.9),
-                              decoration: const InputDecoration(
-                                hintText: '粘贴或撰写章节…',
-                              ),
-                            ),
-                            btn('保存并阅读', Icons.check, () => go(0)),
-                          ],
-                        )
-                      : Column(
-                          children: [
-                            SizedBox(
-                              width: double.infinity,
-                              child: SelectableText.rich(
-                                marked(c),
-                                key: ValueKey(c['head']),
-                                style: TextStyle(
-                                  fontSize: mobile ? 18 : 19,
-                                  height: 1.88,
-                                  color: ink,
-                                  letterSpacing: .35,
-                                ),
-                                onSelectionChanged: (s, reason) {
-                                  if (s.isValid && !s.isCollapsed) {
-                                    selectedDoc = c;
-                                    selection = s;
-                                  }
-                                },
-                                contextMenuBuilder: (ctx, state) =>
-                                    AdaptiveTextSelectionToolbar.buttonItems(
-                                      anchors: state.contextMenuAnchors,
-                                      buttonItems: [
-                                        ContextMenuButtonItem(
-                                          label: '标错',
-                                          onPressed: () {
-                                            selection = state
-                                                .textEditingValue
-                                                .selection;
-                                            selectedDoc = c;
-                                            state.hideToolbar();
-                                            annotate();
-                                          },
-                                        ),
-                                        ...state.contextMenuButtonItems,
-                                      ],
-                                    ),
-                              ),
-                            ),
-                            gap,
-                            const Divider(color: line),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                if (i > 0)
-                                  btn(
-                                    '上一章',
-                                    Icons.chevron_left,
-                                    () => go(0, target: chapters[i - 1]),
-                                  ),
-                                if (i + 1 < chapters.length)
-                                  btn(
-                                    '下一章',
-                                    Icons.chevron_right,
-                                    () => go(0, target: chapters[i + 1]),
-                                  ),
-                              ],
-                            ),
-                            if (!wide) ...[
-                              gap,
-                              for (final n in chapterNotes) noteCard(n),
-                            ],
-                          ],
-                        ),
-                ),
+                btn('AI 助手', Icons.auto_awesome_outlined, prompt),
               ],
             ),
           ),
-        ),
-      ],
+          Expanded(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(mobile ? 0 : 14),
+              child: ColoredBox(
+                color: Colors.white,
+                child: Column(
+                  children: [
+                    Stack(
+                      children: [
+                        Positioned.fill(
+                          child: SvgPicture.asset(
+                            'assets/mist.svg',
+                            fit: BoxFit.cover,
+                            alignment: const Alignment(.65, .58),
+                          ),
+                        ),
+                        Container(
+                          width: double.infinity,
+                          color: Colors.white.withValues(alpha: .42),
+                          padding: EdgeInsets.symmetric(
+                            horizontal: pad,
+                            vertical: short ? 5 : 14,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (!short)
+                                Text(
+                                  "${c['volume']}   ·   ${number(text)} 字   ·   版本 ${c['v']}",
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: small.copyWith(color: green),
+                                ),
+                              Text(
+                                c['title'],
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: strong.copyWith(
+                                  fontSize: short
+                                      ? 16
+                                      : mobile
+                                      ? 20
+                                      : 23,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    Expanded(
+                      child: editing
+                          ? ListView(
+                              controller: scroll,
+                              padding: EdgeInsets.fromLTRB(pad, 12, pad, 36),
+                              children: [
+                                for (final item in [
+                                  (vol, '分卷'),
+                                  (title, '章节标题'),
+                                ])
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 14),
+                                    child: TextField(
+                                      controller: item.$1,
+                                      onChanged: changed,
+                                      decoration: InputDecoration(
+                                        labelText: item.$2,
+                                      ),
+                                    ),
+                                  ),
+                                TextField(
+                                  controller: body,
+                                  onChanged: changed,
+                                  minLines: 10,
+                                  maxLines: null,
+                                  style: const TextStyle(
+                                    fontSize: 18,
+                                    height: 1.9,
+                                  ),
+                                  decoration: const InputDecoration(
+                                    hintText: '粘贴或撰写章节…',
+                                  ),
+                                ),
+                                btn('保存并阅读', Icons.check, () => go(0)),
+                              ],
+                            )
+                          : Padding(
+                              padding: EdgeInsets.fromLTRB(
+                                pad,
+                                short ? 2 : 12,
+                                pad,
+                                0,
+                              ),
+                              child: LayoutBuilder(
+                                builder: (ctx, box) {
+                                  final size = Size(
+                                    box.maxWidth - 1,
+                                    box.maxHeight - 50,
+                                  );
+                                  if (size.height <
+                                          scaler.scale(style.fontSize!) *
+                                              style.height! ||
+                                      size.width < 40) {
+                                    return const Center(
+                                      child: Text('请扩大阅读区域', style: small),
+                                    );
+                                  }
+                                  return _Pages(
+                                    key: ValueKey((
+                                      c['head'],
+                                      size,
+                                      style,
+                                      scaler,
+                                    )),
+                                    text: text,
+                                    size: size,
+                                    style: style,
+                                    scaler: scaler,
+                                    initialOffset: readingOffsets[c['id']] ?? 0,
+                                    onOffset: (pos) {
+                                      readingOffsets[c['id']] = pos;
+                                      selection = null;
+                                    },
+                                    previous: i > 0
+                                        ? () => go(0, target: chapters[i - 1])
+                                        : null,
+                                    next: i + 1 < chapters.length
+                                        ? () => go(0, target: chapters[i + 1])
+                                        : null,
+                                    render: (start, end) {
+                                      void remember(TextSelection s) {
+                                        if (!s.isValid || s.isCollapsed) return;
+                                        selectedDoc = c;
+                                        selection = TextSelection(
+                                          baseOffset: start + s.baseOffset,
+                                          extentOffset: start + s.extentOffset,
+                                        );
+                                      }
+
+                                      return SelectableText.rich(
+                                        marked(c, start, end),
+                                        key: ValueKey((c['head'], start)),
+                                        style: style,
+                                        textScaler: scaler,
+                                        onSelectionChanged: (s, reason) =>
+                                            remember(s),
+                                        contextMenuBuilder: (ctx, state) =>
+                                            AdaptiveTextSelectionToolbar.buttonItems(
+                                              anchors: state.contextMenuAnchors,
+                                              buttonItems: [
+                                                ContextMenuButtonItem(
+                                                  label: '标错',
+                                                  onPressed: () {
+                                                    remember(
+                                                      state
+                                                          .textEditingValue
+                                                          .selection,
+                                                    );
+                                                    state.hideToolbar();
+                                                    annotate();
+                                                  },
+                                                ),
+                                                ...state.contextMenuButtonItems,
+                                              ],
+                                            ),
+                                      );
+                                    },
+                                  );
+                                },
+                              ),
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
-  TextSpan marked(Doc c) {
+  TextSpan marked(Doc c, int start, int end) {
     final String s = c['text'];
     final spans = <TextSpan>[];
-    int pos = 0;
+    int pos = start;
     final hits = [for (final n in chapterNotes) (locate(n, c), n)]
       ..sort((a, b) => a.$1.compareTo(b.$1));
     for (final (i, n) in hits) {
-      if (i < pos) continue;
-      spans.add(TextSpan(text: s.substring(pos, i)));
+      if (i < 0 || i >= end) continue;
+      final until = (i + (n['quote'] as String).length).clamp(start, end);
+      if (until <= pos) continue;
+      final from = i.clamp(pos, end);
+      spans.add(TextSpan(text: s.substring(pos, from)));
       spans.add(
         TextSpan(
-          text: n['quote'],
+          text: s.substring(from, until),
           style: const TextStyle(
             backgroundColor: Color(0xffffecc8),
             decoration: TextDecoration.underline,
@@ -671,12 +896,12 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
           ),
         ),
       );
-      pos = i + (n['quote'] as String).length;
+      pos = until;
     }
     return TextSpan(
       children: [
         ...spans,
-        TextSpan(text: s.substring(pos)),
+        TextSpan(text: s.substring(pos, end)),
       ],
     );
   }
@@ -801,11 +1026,17 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
     ],
   );
   Widget settings() => ListView(
+    key: ValueKey((book?['id'], tab)),
     padding: const EdgeInsets.all(18),
     children: [
       Row(
         children: [
-          const Expanded(child: Text('设定集', style: strong)),
+          Expanded(
+            child: Text(
+              '$tab · ${lore.where((l) => l['type'] == tab).length}',
+              style: strong,
+            ),
+          ),
           btn('新增$tab', Icons.add, () => editLore(null), primary: true),
         ],
       ),
@@ -816,6 +1047,14 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
         (s) => setState(() => tab = s),
       ),
       gap,
+      if (!lore.any((l) => l['type'] == tab))
+        box(
+          Text(
+            book == null
+                ? '先选择或新建作品，再添加设定。'
+                : '《${book!['name']}》还没有$tab。点击右上角新增，或从左侧书库切换作品。',
+          ),
+        ),
       for (final l in lore.where((l) => l['type'] == tab))
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
@@ -990,6 +1229,56 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
     );
   }
 
+  Future<void> installHelp() async {
+    const live = 'https://novel-editor-jw.netlify.app';
+    final url = kIsWeb ? Uri.base.origin : live;
+    await modal(
+      '手机安装与同步',
+      (_) => [
+        if (url == live && !mobile) ...[
+          Image.asset(
+            'assets/install-qr.png',
+            width: 185,
+            height: 185,
+            filterQuality: FilterQuality.none,
+          ),
+          const Center(child: Text('用手机相机扫码打开小说编辑器', style: small)),
+        ],
+        Center(
+          child: SelectableText(url, style: const TextStyle(color: green)),
+        ),
+        btn('复制网址', Icons.copy_outlined, () async {
+          await Clipboard.setData(ClipboardData(text: url));
+          say('已复制网址');
+        }),
+        gap,
+        const Text('iPhone · Safari', style: strong),
+        const Text('点分享 → 添加到主屏幕。如有“作为网页 App 打开”，请开启，再点添加。'),
+        gap,
+        const Text('Android · Chrome', style: strong),
+        const Text('点右上角 ⋮ → 安装和创建快捷方式或添加到主屏幕 → 安装。'),
+        gap,
+        box(
+          const Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('如何在电脑上看到手机修改？', style: strong),
+              gap,
+              Text('从主屏幕打开，登录与电脑相同的云书库账号。点手机顶部书名切换作品。本机示例不会自动上传。'),
+              gap,
+              Text(
+                '编辑后等到“已同步”。电脑前台约每 12 秒检查一次，也可点顶部同步状态刷新。两端无需连接同一个 Wi-Fi，电脑可以关机。',
+              ),
+              gap,
+              Text('离线时先保存在本机，联网后重新打开应用，等待同步。遇到冲突请查看警告图标，核对副本。'),
+            ],
+          ),
+          color: mint,
+        ),
+      ],
+    );
+  }
+
   Future<void> switchBook() async {
     final name = TextEditingController();
     await modal(
@@ -999,9 +1288,16 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
           ListTile(
             leading: const Icon(Icons.book_outlined),
             title: Text(b['name']),
+            selected: b['id'] == book?['id'],
+            subtitle: Text(
+              '${lib.list('chapter', b['id']).length} 章 · ${lib.list('lore', b['id']).length} 条设定',
+            ),
+            trailing: b['id'] == book?['id']
+                ? const Icon(Icons.check, color: green)
+                : null,
             onTap: () {
               close();
-              go(0, work: b);
+              go(page, work: b);
             },
           ),
         input('新作品名', name),
@@ -1172,6 +1468,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
           children: [
             btn('查看章节', Icons.menu_book, () {
               close();
+              if (pos >= 0) readingOffsets[c['id']] = pos;
               go(0, target: c);
             }),
             if (ready)

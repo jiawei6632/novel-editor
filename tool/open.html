@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>打开新版 · 小说编辑器</title>
+<style>body{font:16px/1.75 system-ui;margin:18vh auto;padding:20px;max-width:25rem;text-align:center;background:#f8f9f6;color:#233d36}a{color:#216a5e}</style>
+<h2>小说编辑器</h2>
+<p id="message">正在检查新版，完成后将打开书库。<br>原稿和本机草稿都会保留。</p>
+<a href="/">直接进入书库</a>
+<script>
+async function openLatest() {
+  if ('serviceWorker' in navigator) {
+    const reg = await navigator.serviceWorker.register('/offline.js',{updateViaCache:'none'})
+    if(!reg.installing && !reg.waiting) await reg.update()
+    const worker = reg.installing || reg.waiting || reg.active
+    if(worker) await new Promise((resolve,reject)=>{
+      function check(){
+        if(worker.state==='activated') resolve()
+        if(worker.state==='redundant') reject()
+      }
+      worker.addEventListener('statechange',check)
+      check()
+    })
+  }
+  location.replace('/')
+}
+openLatest().catch(()=>document.querySelector('#message').textContent='暂时无法更新。请联网重试，或先打开现有书库。')
+</script></html>

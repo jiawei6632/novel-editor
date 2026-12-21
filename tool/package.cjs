@@ -18,7 +18,9 @@ for(const f of fs.readdirSync(src,{recursive:true})){
  if(!fs.statSync(path.join(src,file)).isFile()||! /^(canvaskit\/(chromium\/)?canvaskit\.(js|wasm)$|favicon.png|flutter_bootstrap.js|flutter.js|main.dart.js|manifest.json|version.json)$/.test(file)&&!file.startsWith('assets/')&&!file.startsWith('icons/'))continue
  write(file,fs.readFileSync(path.join(src,file)))
 }
-write('index.html',fs.readFileSync(path.join(src,'index.html'),'utf8').replace('<body>','<body style="margin:0;background:#f8f9f6"><div id="splash" style="font:18px system-ui;color:#216a5e;text-align:center;padding-top:32vh">小说编辑器<br><small>正在载入本机书库…</small></div><script>window.addEventListener("flutter-first-frame",()=>document.querySelector("#splash")?.remove());if("serviceWorker" in navigator)navigator.serviceWorker.register("/offline.js")</script>'))
+write('index.html',fs.readFileSync(path.join(src,'index.html'),'utf8').replace('<body>','<body style="margin:0;background:#f8f9f6"><div id="splash" style="font:18px system-ui;color:#216a5e;text-align:center;padding-top:32vh">小说编辑器<br><small>正在载入本机书库…</small></div><script src="/updates.js"></script>'))
+write('updates.js',fs.readFileSync(path.join(__dirname,'updates.js')))
+write('open/index.html',fs.readFileSync(path.join(__dirname,'open.html')))
 write('offline.js',"const cacheName='novel-"+crypto.randomUUID()+"',files="+JSON.stringify(assets)+"\n"+fs.readFileSync(path.join(__dirname,'worker.js'),'utf8'))
 write('_headers','/*\n  Referrer-Policy: no-referrer\n  X-Content-Type-Options: nosniff\n  X-Frame-Options: DENY\n  Cache-Control: public, max-age=0, must-revalidate\n')
 if(!ci)fs.writeFileSync(path.join(out,'netlify.toml'),'[build]\n  publish = "public"\n  command = "echo Flutter static build"\n')

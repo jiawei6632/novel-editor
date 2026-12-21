@@ -16,6 +16,8 @@ async function install(){
    }
  }
  await Promise.all([run(),run(),run()])
+ // Take over only when every offline asset is cached. Never reload an editor.
+ await self.skipWaiting()
 }
 self.addEventListener('install',e=>e.waitUntil(install()))
 self.addEventListener('activate',e=>e.waitUntil((async()=>{

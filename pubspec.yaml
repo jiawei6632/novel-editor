@@ -31,6 +31,7 @@ flutter:
   assets:
     - assets/sample.json
     - assets/mist.svg
+    - assets/install-qr.png
     - assets/OFL.txt
   fonts:
     - family: Noto

@@ -26,6 +26,173 @@ void main() {
     c = await lib.save(chapter(b['id'], '第一卷', '第一章', '窗外有一只兰色的小鸟。'));
   });
   testWidgets(
+    'page boundaries preserve every grapheme and original line ending',
+    (tester) async {
+      final sample = '春风。👩‍💻e\u0301\r\n\n第二段 海上的风，雨后的路。' * 40;
+      final cuts = pageBreaks(
+        sample,
+        const Size(192, 130),
+        const TextStyle(fontSize: 18, height: 1.8),
+        TextScaler.linear(1.2),
+      );
+      final boundaries = <int>{0};
+      int offset = 0;
+      for (final ch in sample.characters) {
+        offset += ch.length;
+        boundaries.add(offset);
+      }
+      expect(cuts.length, greaterThan(2));
+      expect(cuts.every(boundaries.contains), isTrue);
+      expect(
+        [
+          for (int i = 1; i < cuts.length; i++)
+            sample.substring(cuts[i - 1], cuts[i]),
+        ].join(),
+        sample,
+      );
+    },
+  );
+  testWidgets(
+    'fold the library and chapter menus independently and hide the sidebar',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1135, 820);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.runAsync(() async {
+        final second = await lib.save(create('book', {'name': '雾港'}));
+        await lib.save(chapter(second['id'], '卷二', '潮声', '岸上有风。'));
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Workspace(lib: lib, client: MockClient()),
+        ),
+      );
+      await settle(tester);
+      expect(find.text('测试书'), findsOneWidget);
+      expect(find.text('雾港'), findsOneWidget);
+      await tester.tap(find.byTooltip('收起作品列表'));
+      await settle(tester);
+      expect(find.text('测试书'), findsNothing);
+      expect(find.text('潮声'), findsNWidgets(2));
+      await tester.tap(find.byTooltip('收起章节目录'));
+      await settle(tester);
+      expect(find.text('潮声'), findsOneWidget);
+      await tester.tap(find.byTooltip('展开作品列表'));
+      await settle(tester);
+      await tester.tap(find.text('测试书'));
+      await settle(tester);
+      expect(find.text('第一章'), findsOneWidget);
+      await tester.tap(find.byTooltip('展开章节目录'));
+      await settle(tester);
+      expect(find.text('第一章'), findsNWidgets(2));
+      await tester.tap(find.byTooltip('关闭侧栏'));
+      await settle(tester);
+      expect(find.text('章节目录'), findsNothing);
+      await tester.tap(find.byTooltip('打开侧栏'));
+      await settle(tester);
+      expect(find.text('章节目录'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+  testWidgets(
+    'swipe horizontally, turn back, and annotate a repeated phrase on page two',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.runAsync(() async {
+        c = await lib.save({...c, 'text': '白云白云，海上有风。\n' * 150});
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Workspace(lib: lib, client: MockClient()),
+        ),
+      );
+      await settle(tester);
+      final first = tester
+          .widget<SelectableText>(find.byType(SelectableText))
+          .textSpan!
+          .toPlainText();
+      await tester.drag(find.byType(PageView), const Offset(-310, 0));
+      await settle(tester);
+      expect(find.textContaining('2 / '), findsOneWidget);
+      await tester.tap(find.text('‹ 上一页'));
+      await settle(tester);
+      expect(find.textContaining('1 / '), findsOneWidget);
+      await tester.tap(find.text('下一页 ›'));
+      await settle(tester);
+      final second = tester.widget<SelectableText>(find.byType(SelectableText));
+      final start = second.textSpan!.toPlainText().indexOf('白云');
+      second.onSelectionChanged!(
+        TextSelection(baseOffset: start, extentOffset: start + 2),
+        SelectionChangedCause.longPress,
+      );
+      await tester.tap(find.text('标错'));
+      await settle(tester);
+      await tester.enterText(find.byType(TextField).last, '第二页的批注');
+      await tester.tap(find.text('保存批注'));
+      await settle(tester);
+      expect(lib.list('note').single['start'], first.length + start);
+      expect(lib.list('note').single['quote'], '白云');
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+  testWidgets('switch novels on desktop and phone, open installation guide', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final b = await lib.save(create('book', {'name': '第二本书'}));
+      await lib.save(chapter(b['id'], '卷一', '海风', '示例'));
+      await lib.save(
+        create('lore', {
+          'book': c['book'],
+          'type': '人物卡',
+          'name': '小雨',
+          'detail': '人物简介',
+          'tags': '雨',
+        }),
+      );
+    });
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1135, 760);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Workspace(lib: lib, client: MockClient()),
+      ),
+    );
+    await settle(tester);
+    expect(find.text('我的作品 · 2'), findsOneWidget);
+    await tester.tap(find.text('设定集'));
+    await settle(tester);
+    expect(find.textContaining('还没有人物卡'), findsOneWidget);
+    await tester.tap(find.text('测试书'));
+    await settle(tester);
+    expect(find.text('小雨'), findsOneWidget);
+    await tester.tap(find.text('手机安装与同步'));
+    await settle(tester);
+    expect(find.text('iPhone · Safari'), findsOneWidget);
+    expect(find.text('Android · Chrome'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.close));
+    await settle(tester);
+    tester.view.physicalSize = const Size(375, 812);
+    await settle(tester);
+    await tester.tap(find.text('测试书'));
+    await settle(tester);
+    await tester.tap(find.text('第二本书'));
+    await settle(tester);
+    expect(find.textContaining('还没有人物卡'), findsOneWidget);
+    await tester.tap(find.byTooltip('作品与章节'));
+    await settle(tester);
+    await tester.tap(find.text('手机安装与同步'));
+    await settle(tester);
+    expect(find.text('Android · Chrome'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+  testWidgets(
     'edit chapter, annotate on phone and confirm replacement',
     (tester) async {
       final client = MockClient();

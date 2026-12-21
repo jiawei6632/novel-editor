@@ -40,6 +40,52 @@ Future<void> drain(Library lib) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test(
+    'phone edit reaches a reopened PC after a multi-page library sync',
+    () async {
+      final server = Server();
+      final pc = Library(
+        await databaseFactoryMemory.openDatabase(uid()),
+        server,
+      );
+      final phone = Library(
+        await databaseFactoryMemory.openDatabase(uid()),
+        server,
+      );
+      for (final name in ['北城', '南城']) {
+        final b = await pc.save(create('book', {'name': name}));
+        for (int i = 1; i <= 13; i++) {
+          await pc.save(chapter(b['id'], '第一卷', '第$i章', '初稿'));
+        }
+        await pc.save(
+          create('lore', {
+            'book': b['id'],
+            'type': '人物卡',
+            'name': name,
+            'detail': '角色',
+            'tags': '',
+          }),
+        );
+      }
+      await drain(pc);
+      await drain(phone);
+      expect(phone.list('book').length, 2);
+      final first = phone.list('book').first;
+      expect(phone.list('chapter', first['id']).length, 13);
+      expect(phone.list('lore', first['id']).single['name'], first['name']);
+      final selected = phone.list('chapter', first['id']).first;
+      await phone.save({...selected, 'text': '手机修订'});
+      await drain(phone);
+      final reopened = Library(pc.db, server);
+      await reopened.load();
+      await drain(reopened);
+      expect(reopened.heads[selected['id']]!['text'], '手机修订');
+      expect(
+        reopened.list('chapter').where((c) => c['text'] == '初稿').length,
+        25,
+      );
+    },
+  );
+  test(
     'feedback preserves exact duplicate, UTF-16 offset and version',
     () async {
       final db = await databaseFactoryMemory.openDatabase(uid());

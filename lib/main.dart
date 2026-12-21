@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'dart:convert';
+import 'dart:ui' show PointerDeviceKind;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,6 +11,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'library.dart';
 import 'config.dart';
 part 'workspace.dart';
+part 'reader.dart';
 
 const green = Color(0xff216a5e),
     mint = Color(0xffe4f1eb),
