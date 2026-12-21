@@ -15,6 +15,32 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
   bool booksOpen = true, chaptersOpen = true, sidebar = true;
   final foldedVolumes = <String>{};
   final readingOffsets = <String, int>{};
+  _ReadingMode? preference;
+  _ReadingMode get readingMode => preference ?? _ReadingMode.horizontal;
+
+  Future<void> restoreMode() async {
+    try {
+      final saved = await lib.readMode();
+      if (!mounted || preference != null || saved == null) return;
+      final mode = _ReadingMode.values.asNameMap()[saved];
+      if (mode != null) setState(() => preference = mode);
+    } catch (_) {
+      if (mounted) say('无法读取本机阅读方式，暂用左右翻页');
+    }
+  }
+
+  Future<void> chooseMode(_ReadingMode mode) async {
+    setState(() {
+      preference = mode;
+      selection = null;
+    });
+    try {
+      await lib.saveMode(mode.name);
+    } catch (_) {
+      if (mounted) say('阅读方式已切换，本机未能记住设置');
+    }
+  }
+
   Doc? get book =>
       lib.heads[bookId] ??
       (lib.remote == null ? books.lastOrNull : books.firstOrNull);
@@ -39,6 +65,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    unawaited(restoreMode());
     WidgetsBinding.instance.addObserver(this);
     if (lib.remote == null && chapters.length >= 3) chId = chapters[2]['id'];
     lib.addListener(refresh);
@@ -684,6 +711,8 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
                     child: Text(mode ? '编辑' : '阅读'),
                   ),
                 const Spacer(),
+                if (!editing)
+                  _ModeMenu(mode: readingMode, onChanged: chooseMode),
                 if (!mobile && !wide && !editing)
                   btn('标错', Icons.edit_note, annotate),
                 IconButton(
@@ -691,7 +720,14 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
                   tooltip: '版本历史',
                   icon: const Icon(Icons.history, size: 21),
                 ),
-                btn('AI 助手', Icons.auto_awesome_outlined, prompt),
+                if (MediaQuery.sizeOf(context).width < 365)
+                  IconButton(
+                    tooltip: 'AI 助手',
+                    onPressed: prompt,
+                    icon: const Icon(Icons.auto_awesome_outlined, size: 20),
+                  )
+                else
+                  btn('AI 助手', Icons.auto_awesome_outlined, prompt),
               ],
             ),
           ),
@@ -791,8 +827,11 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
                               child: LayoutBuilder(
                                 builder: (ctx, box) {
                                   final size = Size(
-                                    box.maxWidth - 1,
-                                    box.maxHeight - 50,
+                                    box.maxWidth,
+                                    box.maxHeight -
+                                        (readingMode == _ReadingMode.scroll
+                                            ? 0
+                                            : 50),
                                   );
                                   if (size.height <
                                           scaler.scale(style.fontSize!) *
@@ -805,10 +844,12 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
                                   return _Pages(
                                     key: ValueKey((
                                       c['head'],
+                                      readingMode,
                                       size,
                                       style,
                                       scaler,
                                     )),
+                                    mode: readingMode,
                                     text: text,
                                     size: size,
                                     style: style,
@@ -816,7 +857,9 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
                                     initialOffset: readingOffsets[c['id']] ?? 0,
                                     onOffset: (pos) {
                                       readingOffsets[c['id']] = pos;
-                                      selection = null;
+                                      if (readingMode != _ReadingMode.scroll) {
+                                        selection = null;
+                                      }
                                     },
                                     previous: i > 0
                                         ? () => go(0, target: chapters[i - 1])

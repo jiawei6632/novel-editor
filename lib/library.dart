@@ -109,6 +109,13 @@ class Library extends ChangeNotifier {
   final Database db;
   final Remote? remote;
   final store = intMapStoreFactory.store('events');
+  // Reader preferences belong to this device and library, outside the sync log.
+  final _mode = StoreRef<String, String>('preferences').record('readingMode');
+  Future<String?> readMode() => _mode.get(db);
+  Future<void> saveMode(String value) async {
+    await _mode.put(db, value);
+  }
+
   // Older builds fetched the newest 20 events first. The largest cached
   // sequence is therefore not proof that we have all earlier pages.
   final _checkpoint = StoreRef<String, int>('sync').record('ascending-feed-v1');

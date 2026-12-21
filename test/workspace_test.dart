@@ -139,6 +139,91 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+  testWidgets('choose a direction, scroll, retain the passage and reopen', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final story = List.generate(170, (i) => '第$i段，海上有风。').join('\n');
+    await tester.runAsync(() async {
+      c = await lib.save({...c, 'text': story});
+    });
+    Future<void> open() async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Workspace(lib: lib, client: MockClient()),
+        ),
+      );
+      await settle(tester);
+    }
+
+    Future<void> select(String label) async {
+      await tester.tap(find.byTooltip('阅读方式'));
+      await settle(tester);
+      await tester.tap(find.text(label).last);
+      await settle(tester);
+    }
+
+    String passage() => tester
+        .widget<SelectableText>(find.byType(SelectableText))
+        .textSpan!
+        .toPlainText();
+    await open();
+    await tester.drag(find.byType(PageView), const Offset(-300, 0));
+    await settle(tester);
+    final second = passage();
+    await select('上下翻页');
+    expect(
+      tester.widget<PageView>(find.byType(PageView)).scrollDirection,
+      Axis.vertical,
+    );
+    expect(passage(), second);
+    await tester.drag(find.byType(PageView), const Offset(-300, 0));
+    await settle(tester);
+    expect(passage(), second);
+    await tester.drag(find.byType(PageView), const Offset(0, -300));
+    await settle(tester);
+    expect(find.textContaining('3 / '), findsOneWidget);
+    await tester.drag(find.byType(PageView), const Offset(0, 300));
+    await settle(tester);
+    expect(passage(), second);
+    await select('上下滚动');
+    expect(find.byType(PageView), findsNothing);
+    expect(passage(), story);
+    final scroller = find.ancestor(
+      of: find.byType(SelectableText),
+      matching: find.byType(SingleChildScrollView),
+    );
+    final controller = tester
+        .widget<SingleChildScrollView>(scroller)
+        .controller!;
+    expect(controller.offset, greaterThan(100));
+    await select('左右翻页');
+    expect(passage(), second);
+    await select('上下滚动');
+    await tester.drag(scroller, const Offset(0, -310));
+    await settle(tester);
+    await tester.drag(scroller, const Offset(0, -310));
+    await settle(tester);
+    await select('上下翻页');
+    expect(story.indexOf(passage()), greaterThan(story.indexOf(second)));
+    await tester.pumpWidget(const SizedBox.shrink());
+    tester.view.physicalSize = const Size(320, 690);
+    await open();
+    expect(
+      tester.widget<PageView>(find.byType(PageView)).scrollDirection,
+      Axis.vertical,
+    );
+    await select('左右翻页');
+    expect(
+      tester.widget<PageView>(find.byType(PageView)).scrollDirection,
+      Axis.horizontal,
+    );
+    expect(lib.history[c['id']]!.length, 2);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
   testWidgets('switch novels on desktop and phone, open installation guide', (
     tester,
   ) async {
