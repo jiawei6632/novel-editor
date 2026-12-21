@@ -93,7 +93,7 @@ class Cloud implements Remote {
         .select('seq,event_id,items')
         .eq('owner_id', owner)
         .gt('seq', cursor)
-        .order('seq')
+        .order('seq', ascending: true)
         .limit(20)
         .timeout(const Duration(seconds: 18));
   }
@@ -109,6 +109,9 @@ class Library extends ChangeNotifier {
   final Database db;
   final Remote? remote;
   final store = intMapStoreFactory.store('events');
+  // Older builds fetched the newest 20 events first. The largest cached
+  // sequence is therefore not proof that we have all earlier pages.
+  final _checkpoint = StoreRef<String, int>('sync').record('ascending-feed-v1');
   final Map<String, Doc> heads = {};
   final Map<String, List<Doc>> history = {};
   final Map<String, Doc> conflicts = {};
@@ -146,11 +149,12 @@ class Library extends ChangeNotifier {
         ..sort((a, b) => a['created'].compareTo(b['created']));
   Future<void> load() async {
     final rows = await store.find(db);
+    final through = remote == null ? 0 : await _checkpoint.get(db) ?? 0;
     heads.clear();
     history.clear();
     pending.clear();
     conflicts.clear();
-    cursor = 0;
+    cursor = through;
     final received = <String>{};
     for (final row in rows) {
       if (row.value['seq'] != null) {
@@ -158,13 +162,18 @@ class Library extends ChangeNotifier {
       }
     }
     // Replay committed server events, then verify every offline parent pointer.
+    final committed = rows.where((r) => r.value['seq'] != null).toList()
+      ..sort(
+        (a, b) => (a.value['seq'] as int).compareTo(b.value['seq'] as int),
+      );
+    final replayed = <String>{};
     for (final row in [
-      ...rows.where((r) => r.value['seq'] != null),
+      ...committed,
       ...rows.where((r) => r.value['seq'] == null),
     ]) {
       final e = Doc.from(row.value)..['key'] = row.key;
       if (e['seq'] == null && received.contains(e['event_id'])) continue;
-      if (e['seq'] != null && e['seq'] > cursor) cursor = e['seq'];
+      if (!replayed.add(e['event_id'] as String)) continue;
       final items = docs(e['items']);
       if (e['rejected'] == true ||
           items.any((d) => heads[d['id']]?['head'] != d['base'])) {
@@ -235,7 +244,16 @@ class Library extends ChangeNotifier {
           continue;
         }
         final changes = await remote!.since(cursor);
-        if (changes.isEmpty) break;
+        if (changes.isEmpty) {
+          if (pending.isNotEmpty) continue;
+          break;
+        }
+        var through = cursor;
+        for (final row in changes) {
+          final seq = row['seq'] as int;
+          if (seq <= through) throw StateError('同步记录顺序异常');
+          through = seq;
+        }
         await _locked(() async {
           await db.transaction((tx) async {
             for (final row in changes) {
@@ -245,9 +263,15 @@ class Library extends ChangeNotifier {
                   filter: Filter.equals('event_id', row['event_id']),
                 ),
               );
-              if (key != null) await store.record(key).delete(tx);
-              await store.add(tx, row);
+              if (key == null) {
+                await store.add(tx, row);
+              } else {
+                await store.record(key).put(tx, row);
+              }
             }
+            // Advance only together with the fully stored, ordered page.
+            final previous = await _checkpoint.get(tx) ?? 0;
+            if (through > previous) await _checkpoint.put(tx, through);
           });
           await load();
         });

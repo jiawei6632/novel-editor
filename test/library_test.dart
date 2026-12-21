@@ -40,6 +40,67 @@ Future<void> drain(Library lib) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test(
+    'repair two descending legacy pages without losing an offline edit',
+    () async {
+      final server = Server();
+      final db = await databaseFactoryMemory.openDatabase(uid());
+      final cached = Library(db, server);
+      final books = [
+        for (final name in ['北城', '南城']) create('book', {'name': name}),
+      ];
+      Future<void> put(Doc d) async {
+        await server.push({
+          'event_id': uid(),
+          'items': [
+            {...d, 'v': 1, 'base': null},
+          ],
+        });
+      }
+
+      for (final b in books) {
+        await put(b);
+        for (int i = 1; i <= 13; i++) {
+          await put(chapter(b['id'], '第一卷', '第$i章', '原文'));
+        }
+      }
+      for (final row in server.events.reversed.take(20)) {
+        await cached.store.add(db, row);
+      }
+      for (final b in books) {
+        for (int i = 0; i < (b == books.first ? 26 : 28); i++) {
+          await put(create('lore', {'book': b['id'], 'name': '记录$i'}));
+        }
+      }
+      for (final row in server.events.reversed.take(20)) {
+        await cached.store.add(db, row);
+      }
+      await cached.load();
+      expect(cached.list('book').length, 1);
+      expect(cached.list('lore').length, 20);
+      server.online = false;
+      final draft = await cached.save({
+        ...cached.list('chapter', books.last['id']).last,
+        'text': '本机离线修改',
+      });
+      await drain(cached);
+      expect(cached.pending.length, 1);
+      server.online = true;
+      await drain(cached);
+      final reopened = Library(db, server);
+      await reopened.load();
+      expect(reopened.cursor, 83);
+      expect(reopened.list('book').length, 2);
+      expect(reopened.list('chapter', books.first['id']).length, 13);
+      expect(reopened.list('chapter', books.last['id']).length, 13);
+      expect(reopened.list('lore', books.first['id']).length, 26);
+      expect(reopened.list('lore', books.last['id']).length, 28);
+      expect(reopened.heads[draft['id']]!['text'], '本机离线修改');
+      expect(reopened.conflicts, isEmpty);
+      expect(reopened.history[draft['id']]!.length, 2);
+      expect(await reopened.store.count(db), 83);
+    },
+  );
+  test(
     'phone edit reaches a reopened PC after a multi-page library sync',
     () async {
       final server = Server();

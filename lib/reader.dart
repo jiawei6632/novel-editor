@@ -196,30 +196,35 @@ class _PagesState extends State<_Pages> {
             ),
             SizedBox(
               height: 46,
-              child: Row(
-                children: [
-                  TextButton(
-                    onPressed: first && widget.previous == null
-                        ? null
-                        : () => turn(-1),
-                    child: Text(
-                      first && widget.previous != null ? '‹ 上一章' : '‹ 上一页',
-                    ),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 242),
+                  child: Row(
+                    children: [
+                      TextButton(
+                        onPressed: first && widget.previous == null
+                            ? null
+                            : () => turn(-1),
+                        child: Text(
+                          first && widget.previous != null ? '‹ 上一章' : '‹ 上一页',
+                        ),
+                      ),
+                      Expanded(
+                        child: Center(
+                          child: Text('${index + 1} / $count', style: small),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: last && widget.next == null
+                            ? null
+                            : () => turn(1),
+                        child: Text(
+                          last && widget.next != null ? '下一章 ›' : '下一页 ›',
+                        ),
+                      ),
+                    ],
                   ),
-                  Expanded(
-                    child: Center(
-                      child: Text('${index + 1} / $count', style: small),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: last && widget.next == null
-                        ? null
-                        : () => turn(1),
-                    child: Text(
-                      last && widget.next != null ? '下一章 ›' : '下一页 ›',
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
             LinearProgressIndicator(

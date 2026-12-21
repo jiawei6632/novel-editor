@@ -172,23 +172,26 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
       drawer: mobile ? Drawer(child: SafeArea(child: catalog())) : null,
       bottomNavigationBar: mobile
           ? SafeArea(
-              child: Container(
-                color: Colors.white,
-                height: 62,
-                child: Row(
-                  children: [
-                    for (int i = 0; i < 3; i++) Expanded(child: nav(i)),
-                    if (page == 0 && ch != null && !editing)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: btn(
-                          '标错',
-                          Icons.edit_note,
-                          annotate,
-                          primary: true,
+              child: Padding(
+                padding: EdgeInsets.only(bottom: kIsWeb ? 58 : 0),
+                child: Container(
+                  color: Colors.white,
+                  height: 62,
+                  child: Row(
+                    children: [
+                      for (int i = 0; i < 3; i++) Expanded(child: nav(i)),
+                      if (page == 0 && ch != null && !editing)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: btn(
+                            '标错',
+                            Icons.edit_note,
+                            annotate,
+                            primary: true,
+                          ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             )
@@ -650,7 +653,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
   Widget reader(Doc c, bool wide) {
     final String text = c['text'];
     final i = chapters.indexOf(c);
-    final pad = mobile ? 18.0 : 30.0;
+    final pad = mobile ? 16.0 : 30.0;
     final style = TextStyle(
       inherit: false,
       textBaseline: TextBaseline.alphabetic,
