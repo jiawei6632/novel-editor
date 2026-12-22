@@ -56,6 +56,24 @@ int locate(Doc n, Doc ch) {
 }
 
 bool active(Doc n) => ['待修改', '待确认'].contains(n['status']);
+
+// Anchor any wider revision to the user's original selection. Never search
+// for a different match if the text around the selected passage changed.
+({int start, String original}) proposalRange(Doc note, Doc chapter) {
+  final proposal = note['codex'];
+  final String prefix = proposal?['prefix'] ?? '';
+  final String suffix = proposal?['suffix'] ?? '';
+  final original = prefix + (note['quote'] as String) + suffix;
+  final start = locate(note, chapter) - prefix.length;
+  final valid =
+      start >= 0 && (chapter['text'] as String).startsWith(original, start);
+  return (start: valid ? start : -1, original: original);
+}
+
+Doc reopenNote(Doc note) => {...note, 'status': '待修改'}
+  ..remove('codex')
+  ..remove('target')
+  ..remove('replacement');
 List<Doc> docs(dynamic list) => [
   for (final value in list) Map<String, dynamic>.from(value),
 ];
@@ -356,7 +374,10 @@ class Library extends ChangeNotifier {
   Doc queue(String book) => {
     'generated': timestamp(),
     'pending': [
-      for (final n in list('note', book).where(active))
+      for (final n in list(
+        'note',
+        book,
+      ).where(active).where((n) => n['codex'] == null))
         {
           ...n,
           'currentVersion': heads[n['ch']]?['v'],

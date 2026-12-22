@@ -374,7 +374,7 @@ void main() {
       expect(lib.list('note').single['start'], 5);
       await tester.tap(find.text('修订台'));
       await settle(tester);
-      await tester.tap(find.text('待修改'));
+      await tester.tap(find.text('待修改').last);
       await settle(tester);
       await tester.enterText(find.byType(TextField).last, '蓝色');
       await tester.tap(find.text('保存提案并对照差异'));
@@ -388,5 +388,66 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
     timeout: const Timeout(Duration(seconds: 25)),
+  );
+  testWidgets(
+    'Codex suggestions can be rejected, reopened or approved in the app',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(375, 720);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      late Doc note;
+      Future<void> propose() async {
+        note = await lib.save({
+          ...note,
+          'status': '待确认',
+          'codex': {
+            'target': c['head'],
+            'replacement': '一只蓝色的',
+            'reason': '颜色用字',
+            'prefix': '一只',
+            'suffix': '的',
+          },
+        });
+      }
+
+      await tester.runAsync(() async {
+        note = await lib.save(feedback(c, 5, 7, '错别字', '颜色'));
+        await propose();
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Workspace(lib: lib, client: MockClient()),
+        ),
+      );
+      await settle(tester);
+      Future<void> tap(String text) async {
+        final button = find.text(text).last;
+        await tester.ensureVisible(button);
+        await tester.tap(button);
+        await settle(tester);
+      }
+
+      await tap('修订台');
+      await tap('Codex 建议 · 查看对照');
+      expect(find.text('一只兰色的'), findsOneWidget);
+      await tap('拒绝建议');
+      expect(lib.heads[note['id']]!['status'], '已拒绝');
+      expect(lib.history[c['id']]!.length, 1);
+      await tap('已拒绝');
+      await tap('颜色');
+      await tap('重新提交');
+      note = lib.heads[note['id']]!;
+      expect(note['codex'], isNull);
+      await tester.runAsync(propose);
+      await settle(tester);
+      await tap('未完成');
+      await tap('Codex 建议 · 查看对照');
+      await tap('确认替换');
+      expect(lib.heads[c['id']]!['text'], '窗外有一只蓝色的小鸟。');
+      expect(lib.heads[note['id']]!['status'], '已解决');
+      expect(lib.history[c['id']]!.length, 2);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
   );
 }

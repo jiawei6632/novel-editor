@@ -39,6 +39,19 @@ Future<void> drain(Library lib) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('wider suggestions fail closed when context changes', () {
+    final c = {...chapter('book', 'V', 'C', '春风轻轻吹过。'), 'head': 'a', 'v': 1};
+    final n = {
+      ...feedback(c, 2, 4, '其他', '改写'),
+      'codex': {'prefix': '春风', 'suffix': '吹过'},
+    };
+    expect(proposalRange(n, c).start, 0);
+    expect(
+      proposalRange(n, {...c, 'head': 'b', 'text': '前文。春风轻轻吹过。'}).start,
+      3,
+    );
+    expect(proposalRange(n, {...c, 'head': 'c', 'text': '晚风轻轻吹过。'}).start, -1);
+  });
   test(
     'repair two descending legacy pages without losing an offline edit',
     () async {

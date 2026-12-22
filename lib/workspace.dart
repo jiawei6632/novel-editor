@@ -1111,8 +1111,8 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
             children: [
               Text(tr('交给 Codex'), style: strong),
               gap,
-              Text(tr('整理原文与修改意见，逐条确认修订。'), style: small),
-              btn(tr('查看待修改清单'), Icons.arrow_forward, handoff),
+              Text(tr('同步批注后，在 Codex 对话里请它处理。'), style: small),
+              btn(tr('查看待修改清单'), Icons.arrow_forward, () => go(1)),
             ],
           ),
           color: mint,
@@ -1138,7 +1138,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
                   ),
                 ),
                 const Spacer(),
-                Text(tr(n['status']), style: small),
+                Flexible(child: Text(tr(n['status']), style: small)),
               ],
             ),
             gap,
@@ -1151,6 +1151,21 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
             ),
             gap,
             Text(n['comment'], style: const TextStyle(height: 1.65)),
+            if (n['codex'] != null && n['status'] == '待确认') ...[
+              gap,
+              Text(
+                tr('Codex 建议 · 查看对照'),
+                style: const TextStyle(
+                  color: green,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              Text(
+                n['codex']['reason'],
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
             gap,
             Text(
               english.value
@@ -1169,12 +1184,28 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
       Row(
         children: [
           Expanded(child: Text(tr('修订台'), style: strong)),
-          btn(tr('交给 Codex'), Icons.auto_awesome, handoff, primary: true),
+          btn(tr('交给 Codex'), Icons.auto_awesome, codexHelp, primary: true),
         ],
       ),
       gap,
+      if (lib.remote != null) ...[
+        box(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '${tr('待修改')} ${notes.where((n) => n['status'] == '待修改').length}   ·   ${tr('待确认')} ${notes.where((n) => n['status'] == '待确认').length}',
+                style: strong,
+              ),
+              Text(tr('保存批注并同步后，告诉 Codex 要处理哪本书。收到建议后点开对照。'), style: small),
+            ],
+          ),
+          color: mint,
+        ),
+        gap,
+      ],
       tabs(
-        ['未完成', '待确认', '已解决', '已搁置', '全部'],
+        ['未完成', '待修改', '待确认', '已拒绝', '已解决', '已搁置', '全部'],
         filter,
         (s) => setState(() => filter = s),
       ),
@@ -1186,6 +1217,13 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
       ))
         noteCard(n),
       if (notes.isEmpty) Text(tr('阅读时选中文字即可标错。')),
+      if (notes.isNotEmpty &&
+          !notes.any(
+            (n) =>
+                filter == '全部' ||
+                (filter == '未完成' ? active(n) : n['status'] == filter),
+          ))
+        Text(tr('此分类暂无批注。')),
     ],
   );
   Widget tabs(
@@ -1629,11 +1667,21 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
   Future<void> openNote(Doc n, [String? suggestion]) async {
     final c = lib.heads[n['ch']];
     if (c == null) return;
-    final pos = locate(n, c);
+    final range = proposalRange(n, c);
+    final pos = range.start;
+    final proposal = n['codex'];
+    final target = proposal?['target'] ?? n['target'];
+    final original = range.original;
     final ready =
-        n['status'] == '待确认' && n['target'] == c['head'] && suggestion == null;
+        n['status'] == '待确认' &&
+        suggestion == null &&
+        (target == c['head'] || proposal != null);
     final edit = TextEditingController(
-      text: suggestion ?? n['replacement'] ?? n['quote'],
+      text:
+          suggestion ??
+          proposal?['replacement'] ??
+          n['replacement'] ??
+          original,
     );
     Doc? next;
     await modal(
@@ -1646,21 +1694,33 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
           style: small,
         ),
         gap,
-        SelectableText(n['quote'], style: strong),
-        gap,
+        if (!ready) ...[SelectableText(n['quote'], style: strong), gap],
         Text(n['comment']),
         gap,
+        if (proposal != null) ...[
+          box(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(tr('Codex 建议'), style: strong),
+                Text(proposal['reason']),
+                if (original != n['quote']) Text(tr('本次替换包含选区前后的文字，请核对完整范围。')),
+              ],
+            ),
+            color: mint,
+          ),
+          gap,
+        ],
+        if (ready || (proposal != null && !active(n)))
+          diff(original, edit.text),
         if (pos < 0)
           Text(tr('原文已变化或位置不唯一，请重新标注。'))
         else if (active(n)) ...[
-          if (c['head'] != n['source'])
+          if (c['head'] != (target ?? n['source']))
             Text(
-              '${tr('原文已重新定位，请核对上下文：')}\n${(c['text'] as String).substring(pos > 32 ? pos - 32 : 0, (pos + n['quote'].length + 32).toInt().clamp(0, (c['text'] as String).length))}',
+              '${tr('原文已重新定位，请核对上下文：')}\n${(c['text'] as String).substring(pos > 32 ? pos - 32 : 0, (pos + original.length + 32).clamp(0, (c['text'] as String).length))}',
             ),
-          if (ready)
-            diff(n['quote'], edit.text)
-          else
-            input(tr('替换建议（留空表示删除）'), edit, lines: 3),
+          if (!ready) input(tr('替换建议（留空表示删除）'), edit, lines: 3),
         ],
         Wrap(
           children: [
@@ -1669,23 +1729,37 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
               if (pos >= 0) readingOffsets[c['id']] = pos;
               go(0, target: c);
             }),
-            if (ready)
+            if (ready && pos >= 0)
               btn(tr('调整建议'), Icons.edit, () {
                 close();
                 openNote(n, edit.text);
               }),
-            for (final status in active(n) ? ['已搁置', '已解决'] : ['待修改'])
+            for (final status
+                in !active(n)
+                    ? ['待修改']
+                    : n['status'] == '待确认'
+                    ? ['已拒绝']
+                    : ['已搁置', '已解决'])
               TextButton(
                 onPressed: () async {
                   try {
-                    await lib.save({...n, 'status': status});
+                    await lib.save(
+                      status == '待修改'
+                          ? reopenNote(n)
+                          : {...n, 'status': status},
+                    );
                     close();
+                    if (status == '已拒绝') say(tr('已拒绝建议，原文保持不变'));
                   } catch (e) {
                     say('$e');
                   }
                 },
                 child: Text(
-                  english.value
+                  status == '已拒绝'
+                      ? tr('拒绝建议')
+                      : status == '待修改'
+                      ? tr('重新提交')
+                      : english.value
                       ? 'Mark as ${tr(status).toLowerCase()}'
                       : '标为$status',
                 ),
@@ -1697,19 +1771,25 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
       submit: !active(n) || pos < 0
           ? null
           : () async {
-              if (edit.text == n['quote']) throw tr('请先修改替换建议');
+              if (edit.text == original) throw tr('请先修改替换建议');
               if (!ready) {
                 if (lib.heads[c['id']]?['head'] != c['head']) throw Stale();
                 next = await lib.save({
                   ...n,
-                  'replacement': edit.text,
-                  'target': c['head'],
+                  if (proposal != null)
+                    'codex': {
+                      ...proposal,
+                      'target': c['head'],
+                      'replacement': edit.text,
+                    },
+                  if (proposal == null) 'replacement': edit.text,
+                  if (proposal == null) 'target': c['head'],
                   'status': '待确认',
                 });
               } else {
                 final String updated = c['text'].replaceRange(
                   pos,
-                  pos + (n['quote'] as String).length,
+                  pos + original.length,
                   edit.text,
                 );
                 await lib.save(
@@ -1861,6 +1941,40 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> codexHelp() async {
+    if (book == null) return;
+    if (lib.remote == null) return handoff();
+    final name = book!['name'];
+    final request = english.value
+        ? 'Review pending notes for “$name” and submit suggestions only.'
+        : '请处理《$name》的待修改批注，只提交建议。';
+    await modal(
+      tr('交给 Codex'),
+      (_) => [
+        Text(tr('1 · 保存批注，等到顶部显示已同步。')),
+        gap,
+        Text(tr('2 · 在已连接此书库的 Codex 项目对话中说')),
+        gap,
+        box(SelectableText(request), color: mint),
+        Text(tr('这里不会自动启动 Codex，也不用传文件。'), style: small),
+        gap,
+        Text(tr('3 · 回到修订台，打开待确认的建议。核对后选择确认替换或拒绝建议。')),
+        gap,
+        btn(tr('立即同步'), Icons.refresh, () {
+          close();
+          lib.sync();
+        }),
+        TextButton(
+          onPressed: () {
+            close();
+            handoff();
+          },
+          child: Text(tr('其他方式 · 手动导入导出')),
+        ),
+      ],
+    );
+  }
+
   Future<void> handoff() async {
     if (book == null) return;
     final json = const JsonEncoder.withIndent(
@@ -1896,6 +2010,7 @@ class _WorkspaceState extends State<Workspace> with WidgetsBindingObserver {
           final n = lib.heads[p['id']];
           if (n == null ||
               n['book'] != book!['id'] ||
+              n['codex'] != null ||
               !active(n) ||
               n['quote'] != p['quote'] ||
               p['replacement'] is! String) {

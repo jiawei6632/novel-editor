@@ -6,6 +6,25 @@ final english = ValueNotifier<bool>(false);
 String tr(String label) => english.value ? _english[label] ?? label : label;
 
 const _english = <String, String>{
+  '已拒绝': 'Rejected',
+  '拒绝建议': 'Reject suggestion',
+  '重新提交': 'Reopen',
+  '已拒绝建议，原文保持不变': 'Rejected. Manuscript unchanged.',
+  'Codex 建议 · 查看对照': 'Codex · Compare changes',
+  'Codex 建议': 'Codex suggestion',
+  '本次替换包含选区前后的文字，请核对完整范围。':
+      'This edit extends beyond your selection. Check the full passage.',
+  '同步批注后，在 Codex 对话里请它处理。': 'Sync your notes, then ask Codex to review them.',
+  '保存批注并同步后，告诉 Codex 要处理哪本书。收到建议后点开对照。':
+      'Once synced, tell Codex which book to review. Tap a suggestion to compare changes.',
+  '此分类暂无批注。': 'No notes in this category.',
+  '1 · 保存批注，等到顶部显示已同步。': '1 · Save a note and wait for Synced.',
+  '2 · 在已连接此书库的 Codex 项目对话中说':
+      '2 · In the Codex project connected to this library, ask',
+  '这里不会自动启动 Codex，也不用传文件。': 'Start the review in Codex. No files needed.',
+  '3 · 回到修订台，打开待确认的建议。核对后选择确认替换或拒绝建议。':
+      '3 · Open Review → Proposed. Compare each edit, then confirm or reject it.',
+  '其他方式 · 手动导入导出': 'Optional manual import and export',
   '无法读取本机阅读方式，暂用左右翻页':
       'Using horizontal pages because the reading preference could not be loaded.',
   '阅读方式已切换，本机未能记住设置': 'Reading mode changed for this session only.',
